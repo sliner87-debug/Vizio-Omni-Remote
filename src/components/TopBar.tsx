@@ -1,6 +1,6 @@
 import { Wifi } from 'lucide-react';
 
-export type AppSection = 'remote' | 'onn-codes' | 'devices' | 'macros';
+export type AppSection = 'remote' | 'custom-remote' | 'onn-codes' | 'devices' | 'macros';
 
 interface TopBarProps {
   activeSection: AppSection;
@@ -11,6 +11,7 @@ interface TopBarProps {
 
 const NAV_ITEMS: Array<{ id: AppSection; label: string }> = [
   { id: 'remote', label: 'Remote' },
+  { id: 'custom-remote', label: 'Custom Remote' },
   { id: 'onn-codes', label: 'Onn Codes' },
   { id: 'devices', label: 'Devices' },
   { id: 'macros', label: 'Macros' },

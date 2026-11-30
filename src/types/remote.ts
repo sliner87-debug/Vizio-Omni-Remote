@@ -229,3 +229,51 @@ export interface CommandLogEntry {
   transport: 'wifi-lan' | 'virtual-tv';
   ok: boolean;
 }
+
+export type CustomButtonShape = 'rounded' | 'pill' | 'circle' | 'square' | 'chamfer' | 'soft';
+export type CustomButtonDisplay = 'icon-label' | 'icon-only' | 'label-only';
+export type CustomButtonFinish =
+  | 'default'
+  | 'primary'
+  | 'danger'
+  | 'muted'
+  | 'emerald'
+  | 'amber'
+  | 'cobalt'
+  | 'dark-glass'
+  | 'custom';
+export type CustomButtonSizeScale = 'compact' | 'standard' | 'large';
+export type CustomChassisShape = 'sharp' | 'rounded' | 'ergonomic';
+export type CustomGridGap = 'tight' | 'normal' | 'wide';
+export type CustomKeycapDepth = 'flat' | 'tactile';
+
+export interface CustomRemoteButton {
+  id: string;
+  label: string;
+  subLabel?: string;
+  action: RemoteActionKey;
+  macroId?: string;
+  iconName: string;
+  colSpan: 1 | 2 | 3 | 4;
+  rowSpan: 1 | 2 | 3;
+  shape: CustomButtonShape;
+  finish: CustomButtonFinish;
+  customColor?: string;
+  display: CustomButtonDisplay;
+  sizeScale: CustomButtonSizeScale;
+}
+
+export interface CustomRemoteBoard {
+  id: string;
+  name: string;
+  description: string;
+  isPreset: boolean;
+  columns: 3 | 4 | 5 | 6;
+  chassisTheme: ChassisBackgroundTheme;
+  chassisAccent: string;
+  chassisShape: CustomChassisShape;
+  gridGap: CustomGridGap;
+  keycapDepth: CustomKeycapDepth;
+  buttons: CustomRemoteButton[];
+}
+

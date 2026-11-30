@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BookOpen, LayoutGrid, Tv, Zap } from 'lucide-react';
+import { BookOpen, Grid2x2, LayoutGrid, Tv, Zap } from 'lucide-react';
 import { AndroidInstallCard, OfflineIndicator } from './components/AndroidInstallCard';
+import { CustomUniversalRemote } from './components/CustomUniversalRemote';
 import { DeviceManager } from './components/DeviceManager';
 import { LayoutCustomizerPanel } from './components/LayoutCustomizerPanel';
 import { MacroStudio } from './components/MacroStudio';
@@ -10,11 +11,13 @@ import { RemoteChassis, type RemoteViewMode } from './components/RemoteChassis';
 import { TopBar, type AppSection } from './components/TopBar';
 import { TvMonitorPanel } from './components/TvMonitorPanel';
 import { VoiceControlPanel } from './components/VoiceControlPanel';
+import { PRESET_CUSTOM_BOARDS } from './data/customRemotePresets';
 import { DEFAULT_DEVICES, DEFAULT_MACROS, PRESET_LAYOUTS } from './data/defaultLayouts';
-import { ONN_CODE_BANKS } from './data/onnCodes';
+import { ONN_CODE_BANKS, SMART_TV_APPS } from './data/onnCodes';
 import type {
   ChassisBackgroundTheme,
   CommandLogEntry,
+  CustomRemoteBoard,
   RemoteActionKey,
   RemoteLayoutProfile,
   RemoteMacro,
@@ -30,6 +33,8 @@ const STORAGE_KEYS = {
   layouts: 'omnicast_layouts_v2',
   macros: 'omnicast_macros_v1',
   theme: 'omnicast_theme_v1',
+  customBoards: 'omnicast_custom_boards_v1',
+  activeCustomBoardId: 'omnicast_active_custom_board_v1',
 };
 
 interface DiscoveredLanTV {
@@ -63,6 +68,12 @@ export default function App() {
   const [macros, setMacros] = useState<RemoteMacro[]>(() =>
     loadStored(STORAGE_KEYS.macros, DEFAULT_MACROS)
   );
+  const [customBoards, setCustomBoards] = useState<CustomRemoteBoard[]>(() =>
+    loadStored(STORAGE_KEYS.customBoards, PRESET_CUSTOM_BOARDS)
+  );
+  const [activeCustomBoardId, setActiveCustomBoardId] = useState<string>(() =>
+    loadStored(STORAGE_KEYS.activeCustomBoardId, PRESET_CUSTOM_BOARDS[0].id)
+  );
   const [isDark, setIsDark] = useState<boolean>(() => {
     const stored = loadStored<string | null>(STORAGE_KEYS.theme, null);
     return stored ? stored === 'dark' : true;
@@ -90,6 +101,8 @@ export default function App() {
   const activeDevice = devices.find((d) => d.id === activeDeviceId) ?? devices[0];
   const activeLayout = layouts.find((l) => l.id === activeDevice.layoutId) ?? layouts[0];
   const activeCodeBank = getCodeBankForDevice(activeDevice);
+  const activeCustomBoard =
+    customBoards.find((b) => b.id === activeCustomBoardId) ?? customBoards[0];
 
   useEffect(() => {
     document.documentElement.classList.toggle('dark', isDark);
@@ -111,6 +124,14 @@ export default function App() {
   useEffect(() => {
     localStorage.setItem(STORAGE_KEYS.macros, JSON.stringify(macros));
   }, [macros]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.customBoards, JSON.stringify(customBoards));
+  }, [customBoards]);
+
+  useEffect(() => {
+    localStorage.setItem(STORAGE_KEYS.activeCustomBoardId, JSON.stringify(activeCustomBoardId));
+  }, [activeCustomBoardId]);
 
   const pulseEmitter = useCallback(() => {
     setIsTransmitting(true);
@@ -278,6 +299,53 @@ export default function App() {
       ]);
     },
     [activeDevice]
+  );
+
+  const handleSearchStream = useCallback(
+    async (query: string, streamAction: RemoteActionKey) => {
+      const clean = query.trim();
+      if (!clean) return;
+      const targetApp = SMART_TV_APPS.find((a) => a.action === streamAction);
+
+      if (streamAction !== 'Search') {
+        await dispatchCommandToDevice(
+          activeDevice.id,
+          streamAction,
+          undefined,
+          `Open ${targetApp?.name ?? 'Stream'}`
+        );
+        await new Promise((r) => setTimeout(r, 160));
+      } else {
+        await dispatchCommandToDevice(activeDevice.id, 'Search', undefined, 'Open TV Search');
+        await new Promise((r) => setTimeout(r, 120));
+      }
+
+      await handleSendTextToTv(clean);
+      await new Promise((r) => setTimeout(r, 100));
+      await dispatchCommandToDevice(
+        activeDevice.id,
+        'Enter',
+        undefined,
+        `Search ${targetApp?.name ?? 'TV'}: "${clean}"`
+      );
+
+      setDevices((prev) =>
+        prev.map((d) =>
+          d.id === activeDevice.id
+            ? {
+                ...d,
+                state: {
+                  ...d.state,
+                  power: true,
+                  currentApp: targetApp?.name ?? d.state.currentApp,
+                  osdNotice: `Searching ${targetApp?.name ?? 'TV'} for "${clean}"`,
+                },
+              }
+            : d
+        )
+      );
+    },
+    [activeDevice.id, dispatchCommandToDevice, handleSendTextToTv]
   );
 
   const handleExecuteVoiceCommand = useCallback(
@@ -494,6 +562,103 @@ export default function App() {
     });
   };
 
+  // Custom Universal Remote Board Handlers
+  const handleCreateBlankCustomBoard = () => {
+    const blank: CustomRemoteBoard = {
+      id: `custom-board-${Date.now()}`,
+      name: `Custom Board ${customBoards.length + 1}`,
+      description: 'Blank customizable universal remote canvas.',
+      isPreset: false,
+      columns: 4,
+      chassisTheme: 'obsidian',
+      chassisAccent: 'orange',
+      chassisShape: 'rounded',
+      gridGap: 'normal',
+      keycapDepth: 'tactile',
+      buttons: [
+        {
+          id: `cb-${Date.now()}-1`,
+          label: 'Power',
+          action: 'Power',
+          iconName: 'Power',
+          colSpan: 1,
+          rowSpan: 1,
+          shape: 'circle',
+          finish: 'danger',
+          display: 'icon-only',
+          sizeScale: 'standard',
+        },
+        {
+          id: `cb-${Date.now()}-2`,
+          label: 'Home',
+          action: 'Home',
+          iconName: 'Home',
+          colSpan: 2,
+          rowSpan: 1,
+          shape: 'pill',
+          finish: 'primary',
+          display: 'icon-label',
+          sizeScale: 'standard',
+        },
+        {
+          id: `cb-${Date.now()}-3`,
+          label: 'Mute',
+          action: 'VolumeMute',
+          iconName: 'VolumeX',
+          colSpan: 1,
+          rowSpan: 1,
+          shape: 'circle',
+          finish: 'muted',
+          display: 'icon-only',
+          sizeScale: 'standard',
+        },
+      ],
+    };
+    setCustomBoards((prev) => [...prev, blank]);
+    setActiveCustomBoardId(blank.id);
+  };
+
+  const handleDuplicateCustomBoard = () => {
+    const cloned: CustomRemoteBoard = {
+      ...activeCustomBoard,
+      id: `custom-board-${Date.now()}`,
+      name: `${activeCustomBoard.name} Copy`,
+      isPreset: false,
+      buttons: activeCustomBoard.buttons.map((b) => ({
+        ...b,
+        id: `cb-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      })),
+    };
+    setCustomBoards((prev) => [...prev, cloned]);
+    setActiveCustomBoardId(cloned.id);
+  };
+
+  const handleResetCustomBoard = () => {
+    const preset = PRESET_CUSTOM_BOARDS.find((p) => p.id === activeCustomBoard.id);
+    if (!preset) return;
+    setCustomBoards((prev) => prev.map((b) => (b.id === preset.id ? preset : b)));
+  };
+
+  const handleDeleteCustomBoard = (boardId: string) => {
+    setCustomBoards((prev) => {
+      if (prev.length <= 1) return prev;
+      const next = prev.filter((b) => b.id !== boardId);
+      if (activeCustomBoardId === boardId && next[0]) {
+        setActiveCustomBoardId(next[0].id);
+      }
+      return next;
+    });
+  };
+
+  const handleImportCustomBoard = (board: CustomRemoteBoard) => {
+    setCustomBoards((prev) => [...prev, board]);
+    setActiveCustomBoardId(board.id);
+  };
+
+  const handleUpdateCustomBoard = (boardId: string, patch: Partial<CustomRemoteBoard>) => {
+    setCustomBoards((prev) => prev.map((b) => (b.id === boardId ? { ...b, ...patch } : b)));
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-zinc-50 dark:bg-[#0B0D10] text-zinc-900 dark:text-zinc-100">
       <TopBar
@@ -517,6 +682,7 @@ export default function App() {
                 activeCodeBank={activeCodeBank}
                 onSelectDevice={setActiveDeviceId}
                 onSendText={(txt) => void handleSendTextToTv(txt)}
+                onSearchStream={(q, act) => void handleSearchStream(q, act)}
                 onOpenOnnCodes={() => setActiveSection('onn-codes')}
                 onOpenDevices={() => setActiveSection('devices')}
               />
@@ -577,6 +743,29 @@ export default function App() {
           </div>
         )}
 
+        {activeSection === 'custom-remote' && (
+          <CustomUniversalRemote
+            boards={customBoards}
+            activeBoard={activeCustomBoard}
+            devices={devices}
+            activeDevice={activeDevice}
+            activeCodeBank={activeCodeBank}
+            macros={macros}
+            isTransmitting={isTransmitting}
+            onSelectDevice={setActiveDeviceId}
+            onSelectBoard={setActiveCustomBoardId}
+            onCreateBlankBoard={handleCreateBlankCustomBoard}
+            onDuplicateBoard={handleDuplicateCustomBoard}
+            onResetBoard={handleResetCustomBoard}
+            onDeleteBoard={handleDeleteCustomBoard}
+            onImportBoard={handleImportCustomBoard}
+            onUpdateBoard={handleUpdateCustomBoard}
+            onDispatchAction={handleDispatchRemoteAction}
+            onSearchStream={(q, act) => void handleSearchStream(q, act)}
+            onSendText={(txt) => void handleSendTextToTv(txt)}
+          />
+        )}
+
         {activeSection === 'onn-codes' && (
           <OnnCodeDirectory
             activeDevice={activeDevice}
@@ -626,11 +815,12 @@ export default function App() {
       {/* Mobile Bottom Thumb-Zone Navigation (<= 15% mobile height) */}
       <nav
         aria-label="Mobile navigation"
-        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-14 border-t border-zinc-200 dark:border-white/10 bg-white/95 dark:bg-[#0B0D10]/95 backdrop-blur-md grid grid-cols-4 items-center"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-40 h-14 border-t border-zinc-200 dark:border-white/10 bg-white/95 dark:bg-[#0B0D10]/95 backdrop-blur-md grid grid-cols-5 items-center"
       >
         {(
           [
             { id: 'remote', label: 'Remote', icon: LayoutGrid },
+            { id: 'custom-remote', label: 'Custom', icon: Grid2x2 },
             { id: 'onn-codes', label: 'Onn Codes', icon: BookOpen },
             { id: 'devices', label: 'Devices', icon: Tv },
             { id: 'macros', label: 'Macros', icon: Zap },

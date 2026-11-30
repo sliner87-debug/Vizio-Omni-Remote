@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { Keyboard, Monitor, Power, Send, Volume2, VolumeX, Wifi } from 'lucide-react';
-import type { OnnCodeBank, SmartTVDevice } from '../types/remote';
+import { Monitor, Power, Volume2, VolumeX } from 'lucide-react';
+import type { OnnCodeBank, RemoteActionKey, SmartTVDevice } from '../types/remote';
+import { StreamSearchBox } from './StreamSearchBox';
 
 interface TvMonitorPanelProps {
   devices: SmartTVDevice[];
@@ -8,6 +8,7 @@ interface TvMonitorPanelProps {
   activeCodeBank: OnnCodeBank;
   onSelectDevice: (deviceId: string) => void;
   onSendText: (text: string) => void;
+  onSearchStream: (query: string, streamAction: RemoteActionKey) => void;
   onOpenOnnCodes: () => void;
   onOpenDevices: () => void;
 }
@@ -18,18 +19,10 @@ export function TvMonitorPanel({
   activeCodeBank,
   onSelectDevice,
   onSendText,
+  onSearchStream,
   onOpenOnnCodes,
   onOpenDevices,
 }: TvMonitorPanelProps) {
-  const [textInput, setTextInput] = useState('');
-
-  const handleTextSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!textInput.trim()) return;
-    onSendText(textInput.trim());
-    setTextInput('');
-  };
-
   const { state } = activeDevice;
 
   return (
@@ -177,41 +170,12 @@ export function TvMonitorPanel({
         </div>
       </section>
 
-      {/* Quick Wi-Fi Keyboard Text Input */}
-      <section className="rounded-2xl border border-zinc-200 dark:border-white/10 bg-white dark:bg-[#13161B] p-4">
-        <div className="flex items-center gap-2 mb-2.5">
-          <Keyboard className="w-4 h-4 text-zinc-500 dark:text-zinc-400" />
-          <h2 className="font-display text-sm font-semibold text-zinc-900 dark:text-zinc-100">
-            Wi-Fi TV Keyboard
-          </h2>
-        </div>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400 mb-3">
-          Type directly into TV search bars via Roku ECP or Android TV text injection.
-        </p>
-        <form onSubmit={handleTextSubmit} className="flex items-center gap-2">
-          <input
-            type="text"
-            value={textInput}
-            onChange={(e) => setTextInput(e.target.value)}
-            placeholder="Search movies or apps..."
-            aria-label="Text to send to TV"
-            className="flex-1 min-w-0 h-10 px-3 rounded-lg border border-zinc-200 dark:border-white/10 bg-zinc-50 dark:bg-[#0B0D10] text-sm text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-orange-500"
-          />
-          <button
-            type="submit"
-            disabled={!textInput.trim()}
-            aria-label="Send text to TV"
-            className="h-10 px-3.5 rounded-lg bg-zinc-900 dark:bg-zinc-100 text-white dark:text-zinc-900 text-xs font-semibold inline-flex items-center gap-1.5 hover:opacity-90 disabled:opacity-40 transition-opacity shrink-0"
-          >
-            <Send className="w-3.5 h-3.5" />
-            <span>Send</span>
-          </button>
-        </form>
-        <div className="mt-2.5 flex items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400 font-mono truncate">
-          <Wifi className="w-3 h-3 text-emerald-500 shrink-0" />
-          <span className="truncate">Last: {state.lastCodeSent}</span>
-        </div>
-      </section>
+      {/* Search YouTube & Other Streaming Apps + Direct TV Keyboard */}
+      <StreamSearchBox
+        onSearchStream={onSearchStream}
+        onSendTextOnly={onSendText}
+        lastCodeSent={state.lastCodeSent}
+      />
     </aside>
   );
 }

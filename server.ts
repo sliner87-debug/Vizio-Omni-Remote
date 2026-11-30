@@ -34,7 +34,10 @@ function isPrivateLanIpv4(ip: string): boolean {
 function sanitizeEcpCommand(cmd: string): string | null {
   if (typeof cmd !== 'string') return null;
   const trimmed = cmd.trim();
-  // Allow Roku ECP keypress names (e.g. VolumeUp, Lit_a) or launch/<numericAppId>
+  // Allow Roku ECP keypress names (e.g. VolumeUp, Lit_a, Lit_%20) or launch/<numericAppId>
+  if (/^Lit_[A-Za-z0-9%._~-]{1,12}$/.test(trimmed)) {
+    return `keypress/${trimmed}`;
+  }
   if (/^[A-Za-z0-9_]{1,40}$/.test(trimmed)) {
     return `keypress/${trimmed}`;
   }
